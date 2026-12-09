@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reconnect logic for AI agents: demo</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
+      main { display: flex; flex-direction: column; padding: 16px; overflow: hidden; }
+      #messages { flex: 1; overflow-y: auto; }
+      .msg { padding: 8px 12px; margin: 8px 0; border-radius: 8px; white-space: pre-wrap; }
+      .user { background: #eef2ff; }
+      .assistant { background: #f4f4f5; }
+      .meta { font-size: 12px; color: #71717a; }
+      form { display: flex; gap: 8px; }
+      input { flex: 1; padding: 8px; }
+      aside { border-left: 1px solid #e4e4e7; padding: 16px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+      aside button { text-align: left; padding: 8px; }
+      #status { font-weight: 600; }
+      #log { flex: 1; overflow-y: auto; font: 12px/1.4 ui-monospace, monospace; background: #18181b; color: #e4e4e7; padding: 8px; margin: 0; }
+    </style>
+    <script type="module" crossorigin src="/assets/index-D0sH-VnB.js"></script>
+  </head>
+  <body>
+    <main>
+      <div id="messages"></div>
+      <form id="prompt">
+        <input id="text" placeholder="Ask anything. The fake model always gives the same reply." autocomplete="off" />
+        <button>Send</button>
+      </form>
+    </main>
+    <aside>
+      <div id="status">Connecting…</div>
+      <div id="agent" class="meta">Agent: idle</div>
+      <strong>Break it</strong>
+      <button id="refresh">1. Refresh the page</button>
+      <div class="meta">2a. Short drop: DevTools, Network, Offline for about 30 seconds, then back online.</div>
+      <button id="background">2b. Send the app to the background</button>
+      <button id="crash">3. Crash the agent</button>
+      <button id="reset" class="meta">Start a new conversation</button>
+      <pre id="log"></pre>
+    </aside>
+  </body>
+</html>
