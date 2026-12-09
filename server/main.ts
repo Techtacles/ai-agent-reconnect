@@ -17,7 +17,7 @@ if (!API_KEY) {
   process.exit(2); // Exit code 2 tells the supervisor not to restart.
 }
 
-const realtime = createRealtimeClient({ key: API_KEY, clientId: 'agent-service' });
+const realtime = createRealtimeClient({ key: API_KEY });
 const store = new Store(join(process.cwd(), 'data', 'db.json'));
 const STATIC_DIR = join(process.cwd(), 'dist');
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -72,7 +72,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     store.addUserMessage(channelName, { id: requestId, role: 'user', text: message.text, serial }, turn);
     // Answer at once and run the agent past the request, so a reload cannot abort it.
     json(res, 202, { requestId });
-    void runTurn(agentChannel(channelName), store, channelName, turn);
+    runTurn(agentChannel(channelName), store, channelName, turn).catch((error) => console.error('[agent] turn failed', error));
     return;
   }
 
@@ -105,6 +105,6 @@ createServer((req, res) => {
   console.log(`[server] http://localhost:${PORT}`);
   // A previous process may have died mid-turn. Carry each open turn on.
   for (const { channelName, turn } of store.unfinished()) {
-    void runTurn(agentChannel(channelName), store, channelName, turn);
+    runTurn(agentChannel(channelName), store, channelName, turn).catch((error) => console.error('[agent] turn failed', error));
   }
 });

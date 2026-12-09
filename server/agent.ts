@@ -30,9 +30,9 @@ export async function runTurn(channel: AgentChannel, store: Store, channelName: 
   // an agent that hangs while its connection stays open.
   const agentId = `agent:${requestId}`;
   const presenceData = (status: string) => ({ status, updatedAt: Date.now() });
-  await channel.presence.enterClient(agentId, presenceData('streaming'));
+  await channel.presence.enterClient(agentId, presenceData('streaming')).catch((error) => console.error('[agent] presence enter failed', error));;
   const heartbeat = setInterval(() => {
-    channel.presence.updateClient(agentId, presenceData('streaming')).catch(() => {});
+    channel.presence.updateClient(agentId, presenceData('streaming')).catch(() => { });
   }, HEARTBEAT_MS);
   heartbeat.unref(); // never keep the process alive on its own
 
@@ -69,6 +69,6 @@ export async function runTurn(channel: AgentChannel, store: Store, channelName: 
     store.finishTurn(channelName, undefined);
   } finally {
     clearInterval(heartbeat);
-    await channel.presence.leaveClient(agentId).catch(() => {});
+    await channel.presence.leaveClient(agentId).catch(() => { });
   }
 }
