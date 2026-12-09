@@ -1,0 +1,28 @@
+{
+  "name": "ai-agent-reconnect-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Break an AI agent's stream three ways (page refresh, lost connection, agent restart) and watch what Ably AI Transport recovers.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "npm run build && node --env-file-if-exists=.env --import tsx server/supervisor.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test server/*.test.ts"
+  },
+  "dependencies": {
+    "@ably/ai-transport": "1.2.0",
+    "@ably/pubsub-device": "3.3.0",
+    "@ably/pubsub-server": "3.3.0",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "ai": "7.1.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
