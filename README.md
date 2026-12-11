@@ -37,7 +37,7 @@ Messages on channels that match the rule are persisted, and persisted messages a
 Clone the repo and install the pinned dependencies:
  
 ```sh
-git clone <repo-url> ai-agent-reconnect-demo
+git clone https://github.com/Techtacles/ai-agent-reconnect.git
 cd ai-agent-reconnect-demo
 npm install
 ```
