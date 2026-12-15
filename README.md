@@ -9,22 +9,22 @@ This demo breaks a streaming AI agent in each of those three ways. It shows what
 | Failure | How you trigger it | What the demo shows |
 | --- | --- | --- |
 | Page refresh | Press "Refresh the page" or reload the tab | The client renders from the app's store, then rewinds the channel to the newest stored serial and picks up the in-flight reply |
-| Short connection drop | Set the network to Offline in DevTools for under 2 minutes | The SDK reconnects and delivers the missed LLM tokens in order, with no app code |
+| Short connection drop | Set the network to Offline in DevTools for under 2 minutes | Ably's Pub/Sub SDK reconnects and delivers the missed LLM tokens in order, with no app code |
 | Long drop or mobile background | Press "Send the app to the background", wait, then press it again | The client runs the recovery recipe from the AI Transport docs |
 | Agent crash | Press "Crash the agent" | The agent leaves presence after about 15 seconds, restarts, and finishes the reply in the same Ably message |
  
 ## Prerequisites
  
 - Node.js 22.9 or later. AI Transport needs Node.js 22, and the start script uses the `--env-file-if-exists` flag added in 22.9.
-- An Ably account and an API key with publish, subscribe, presence, and history capabilities. The free plan is enough.
+- An Ably account and an API key with publish, subscribe, presence, history, and message update capabilities. Your app's root key has all of them. The free plan is enough.
 - A browser with developer tools, to simulate a dropped connection.
 - Git, to clone the repo.
  
 ### The mutable messages channel rule
  
-AI Transport appends each reply's LLM tokens to a single Ably message, which only works on channels with the [mutable messages rule](https://ably.com/docs/ai-transport/setup/channel-rules). If you chose AI Transport as the use case when you created your Ably app, Ably added the rule for you.
+AI Transport appends each reply's LLM tokens to a single Ably message, which only works on channels with the [mutable messages rule](https://ably.com/docs/ai-transport/setup/channel-rules). If you chose AI Transport as the use case when you created your Ably app, Ably added a rule for the channel named `ai`. That rule doesn't cover the demo's channels, which are named `ai:` followed by an ID, so you still need the rule below.
  
-For an existing app, add a rule in your app's settings with `ai:*` as the match expression. Check the option for message annotations, updates, deletes, and appends. With the Ably CLI, this command creates the same rule:
+In your app's settings, add a rule with `ai:*` as the match expression. Check "Message annotations, updates, appends, and deletes", which also turns on "Persist all messages". With the Ably CLI, this command creates the same rule:
  
 ```sh
 ably apps rules create "ai:*" --mutable-messages
@@ -38,7 +38,7 @@ Clone the repo and install the pinned dependencies:
  
 ```sh
 git clone https://github.com/Techtacles/ai-agent-reconnect.git
-cd ai-agent-reconnect-demo
+cd ai-agent-reconnect
 npm install
 ```
  
@@ -67,7 +67,7 @@ This builds the browser client, then starts the agent under a supervisor that re
 [server] http://localhost:3000
 ```
  
-Open http://localhost:3000 and send any prompt. The fake model ignores the prompt and streams a scripted reply of 200 words, which takes about 40 seconds. Break the stream while it is still arriving, and watch the log panel on the right. It records every connection and channel state change, including the `resumed` flag that tells you whether Ably kept message continuity.
+Open http://localhost:3000 and send any prompt. The fake model ignores the prompt and streams a scripted reply of 200 words. A reply took about 100 seconds in test runs: about 40 seconds of model delay, plus a network round trip for each checkpointed token. Break the stream while it is still arriving, and watch the log panel on the right. It records every connection and channel state change, including the `resumed` flag that tells you whether Ably kept message continuity.
  
 To start a fresh conversation, press "Start a new conversation". To clear every stored conversation, stop the app and delete the `data` folder.
  
@@ -79,7 +79,7 @@ All settings live in `.env`. Only the API key is required.
 | --- | --- | --- |
 | `ABLY_API_KEY` | none | Your Ably API key |
 | `PORT` | `3000` | The port the app listens on |
-| `TOKEN_DELAY_MS` | `200` | The pause between LLM tokens. 200 gives a reply of about 40 seconds |
+| `TOKEN_DELAY_MS` | `200` | The pause between LLM tokens. The network adds a round trip per token on top |
 | `RESTART_DELAY_MS` | `20000` | How long the supervisor waits before restarting a crashed agent. Keep it above 15 seconds to see the agent leave presence |
  
 ## How it works
@@ -99,7 +99,7 @@ Each turn's agent enters presence as `agent:<requestId>` and refreshes an `updat
  
 ## Versions
  
-Pinned exactly in `package.json`. Checked on the npm registry on December 9, 2026.
+Pinned exactly in `package.json`. Versions and Ably docs checked on December 9, 2026.
  
 | Package | Version | Where it runs |
 | --- | --- | --- |
@@ -134,7 +134,8 @@ To type-check the whole project, run `npm run typecheck`.
 | --- | --- | --- |
 | The app exits with `ABLY_API_KEY is not set` | No `.env` file, or an empty key | Copy `.env.example` to `.env` and add your key |
 | The reply never appears, and the agent logs error `93002` | The mutable messages rule is missing | Add the rule on `ai:*`, as described under Prerequisites |
-| The agent logs error `40160` | The API key lacks a capability | Use a key with publish, subscribe, presence, and history |
+| The reply shows its first word, then ends with an error, and the agent logs error `40160` | The API key lacks the message update capability | Add the message update capability to your key, or use the root key |
+| The agent logs error `40012`, "invalid clientId" | The agent's Ably client was given a fixed `clientId`, so it can't enter presence as `agent:<requestId>` | Create the agent's client from the API key with no `clientId`, as `server/main.ts` does |
 | `npm start` fails on an unknown flag | Node.js is older than 22.9 | Upgrade Node.js |
 | The reply stays "streaming" after a crash | The supervisor is still waiting to restart the agent | Wait for `RESTART_DELAY_MS` to pass |
  
@@ -142,9 +143,9 @@ To type-check the whole project, run `npm run typecheck`.
  
 - The fake model can restart from any token, which stands in for a durable log of model output. A live model call cannot resume mid-generation, so with a real model the restarted agent would start the turn again.
 - The agent records its checkpoint after each token reaches the channel. A crash between those two steps repeats one token on restart.
-- Waiting for each token to reach the channel before the next one adds a round trip per token. A production agent would checkpoint less often.
+- Waiting for each token to reach the channel before the next one adds a round trip per token. The demo does this so a crash resumes at an exact word. A production agent can checkpoint about once a second instead, and a restart then repeats at most a second of output.
 - Rewind delivers at most 1,000 messages after the serial, and only as far back as channel retention.
-- Ably does not document what happens when a browser puts a tab to sleep. The demo treats it as a disconnect of unknown length.
+- Ably does not document what happens when a browser puts a tab to sleep, and the demo did not test a suspended tab. Watch for `resumed=false` when its channel reattaches.
 - The browser chooses its own `clientId` when it asks for a token. A real app takes it from the user's session.
 - One turn runs at a time per conversation.
  
@@ -152,9 +153,15 @@ To type-check the whole project, run `npm run typecheck`.
  
 Offline tests, December 9, 2026: 3 of 3 passed on Node.js 22.23.5.
  
-Live run against Ably: not yet recorded. Add the log panel output for each failure here after running with a real key.
+Live run against Ably, December 9, 2026: all four failures recovered as described.
+
+| Failure | Result |
+| --- | --- |
+| Page refresh | The reloaded page showed the text so far and the reply carried on. The agent ran once and the model was not called again |
+| Short drop, offline for about 33 seconds | Ably's Pub/Sub SDK retried while offline and reconnected with `resumed=true`. The missed words arrived at once, and no recovery code ran |
+| App sent to the background for about 35 seconds | The client ran its recovery code on return and logged `recovered` about 240ms after reconnecting. No text appeared twice |
+| Agent crash | The agent left presence 15 seconds after the crash. The restarted agent resumed at token 55 and finished the same message, with no words lost or repeated |
  
 ## License
  
-Apache-2.0, to match the AI Transport SDK. Confirm with Ably before transferring the repo.
- 
+Apache-2.0. See [LICENSE](LICENSE).
