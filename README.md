@@ -10,19 +10,19 @@ This demo breaks a streaming AI agent in each of those three ways. It shows what
 | --- | --- | --- |
 | Page refresh | Press "Refresh the page" or reload the tab | The client renders from the app's store, then rewinds the channel to the newest stored serial and picks up the in-flight reply |
 | Short connection drop | Set the network to Offline in DevTools for under 2 minutes | Ably's Pub/Sub SDK reconnects and delivers the missed LLM tokens in order, with no app code |
-| Long drop or mobile background | Press "Send the app to the background", wait, then press it again | The client runs the recovery recipe from the AI Transport docs |
+| Long drop or mobile background | Press "Send the app to the background", wait, then press it again | The button closes the connection, then reconnects and calls the client's recovery recipe directly. It tests the recovery code, not the `resumed=false` listener |
 | Agent crash | Press "Crash the agent" | The agent leaves presence after about 15 seconds, restarts, and finishes the reply in the same Ably message |
  
 ## Prerequisites
  
-- Node.js 22.9 or later. AI Transport needs Node.js 22, and the start script uses the `--env-file-if-exists` flag added in 22.9.
+- Node.js 22.12 or later. Vite, which builds the browser client, needs 22.12.
 - An Ably account and an API key with publish, subscribe, presence, history, and message update capabilities. Your app's root key has all of them. The free plan is enough.
 - A browser with developer tools, to simulate a dropped connection.
 - Git, to clone the repo.
  
 ### The mutable messages channel rule
  
-AI Transport appends each reply's LLM tokens to a single Ably message, which only works on channels with the [mutable messages rule](https://ably.com/docs/ai-transport/setup/channel-rules). If you chose AI Transport as the use case when you created your Ably app, Ably added a rule for the channel named `ai`. That rule doesn't cover the demo's channels, which are named `ai:` followed by an ID, so you still need the rule below.
+AI Transport appends each reply's LLM tokens to a single Ably message, which only works on channels with the [mutable messages rule](https://ably.com/docs/ai-transport/setup/channel-rules). If you chose AI Transport as the use case when you created your Ably app, Ably added a rule named `ai`. In this demo's test run, that rule didn't cover the demo's channels, which are named `ai:` followed by an ID. Appends failed with error 93002 until an `ai:*` rule was added.
  
 In your app's settings, add a rule with `ai:*` as the match expression. Check "Message annotations, updates, appends, and deletes", which also turns on "Persist all messages". With the Ably CLI, this command creates the same rule:
  
@@ -136,7 +136,7 @@ To type-check the whole project, run `npm run typecheck`.
 | The reply never appears, and the agent logs error `93002` | The mutable messages rule is missing | Add the rule on `ai:*`, as described under Prerequisites |
 | The reply shows its first word, then ends with an error, and the agent logs error `40160` | The API key lacks the message update capability | Add the message update capability to your key, or use the root key |
 | The agent logs error `40012`, "invalid clientId" | The agent's Ably client was given a fixed `clientId`, so it can't enter presence as `agent:<requestId>` | Create the agent's client from the API key with no `clientId`, as `server/main.ts` does |
-| `npm start` fails on an unknown flag | Node.js is older than 22.9 | Upgrade Node.js |
+| `npm start` fails on an unknown flag, or while building the client | Node.js is older than 22.12 | Upgrade Node.js to 22.12 or later |
 | The reply stays "streaming" after a crash | The supervisor is still waiting to restart the agent | Wait for `RESTART_DELAY_MS` to pass |
  
 ## Limits
@@ -146,7 +146,8 @@ To type-check the whole project, run `npm run typecheck`.
 - Waiting for each token to reach the channel before the next one adds a round trip per token. The demo does this so a crash resumes at an exact word. A production agent can checkpoint about once a second instead, and a restart then repeats at most a second of output.
 - Rewind delivers at most 1,000 messages after the serial, and only as far back as channel retention.
 - Ably does not document what happens when a browser puts a tab to sleep, and the demo did not test a suspended tab. Watch for `resumed=false` when its channel reattaches.
-- The browser chooses its own `clientId` when it asks for a token. A real app takes it from the user's session.
+- The demo is for local use only. The crash button stops the whole server, and every browser gets a token for all `ai:` channels.
+- The browser chooses its own `clientId` when it asks for a token. A real app takes it from the user's session, and scopes each token to that user's conversations.
 - One turn runs at a time per conversation.
  
 ## Run results
@@ -164,4 +165,4 @@ Live run against Ably, December 9, 2026: all four failures recovered as describe
  
 ## License
  
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0.
